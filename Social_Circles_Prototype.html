@@ -52,6 +52,8 @@ p{margin:0 0 10px;text-wrap:pretty}
 .btn.small{min-height:44px;padding:0 16px;font-size:15px}
 .actions{display:flex;gap:10px;margin-top:18px}
 .actions .btn{flex:1;padding:0 12px;white-space:nowrap}
+.editor-card{margin-bottom:96px}
+.editor-actions{position:fixed;left:50%;bottom:calc(68px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;width:min(440px,100%);margin:0;padding:12px 20px;background:var(--canvas);box-shadow:0 -1px 0 var(--line)}
 .confirm-dialog{width:min(400px,calc(100% - 32px));max-height:calc(100% - 32px);margin:auto;border:0;color:var(--ink)}
 .confirm-dialog::backdrop{background:rgba(34,37,58,.45)}
 .confirm-dialog h2{font-size:24px;margin-bottom:12px}
@@ -77,6 +79,7 @@ p{margin:0 0 10px;text-wrap:pretty}
 .rowbtn:focus-visible{outline-offset:-3px}
 .rowbtn .title{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:20px;font-weight:600}
 .rowbtn .meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0 0 34px;color:var(--muted);font-size:14px}
+.rowbtn .member-names{display:block;margin:8px 0 0 34px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
 .rowbtn .go{display:flex;align-items:center;gap:2px;margin:10px 0 0 34px;color:var(--focus);font-size:14px;font-weight:600}
 .status{display:inline-flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
@@ -199,6 +202,7 @@ const membersOf=ids=>[...new Set(ids.flatMap(id=>get(id)?.members||[]))];
 const count=ids=>membersOf(ids).length;
 const peopleWord=n=>n===1?'person':'people';
 const plural=n=>n+' '+(n===1?'member':'members');
+const memberNames=ids=>ids.map(i=>esc(people[i])).join(', ')||'No members yet';
 const pal=c=>PALETTE[(c?.hue??0)%PALETTE.length];
 
 const ICONS={
@@ -296,11 +300,12 @@ function saveCircle(){
 function saveSettings(){
   let c=get(editing);
   c.visible=document.getElementById('visible').checked;c.discover=document.getElementById('discover').checked;
-  const fromComposer=settingsContext?.circleId===editing&&settingsContext.returnTo==='compose';
+  const returnTo=settingsContext?.circleId===editing?settingsContext.returnTo:'privacy';
+  const fromComposer=returnTo==='compose';
   settingsContext=null;
   let message='Privacy settings saved for '+c.name+'. Sharing is '+(c.visible?'on':'paused')+' and profile suggestions are '+(c.discover?'on':'off')+'.';
   if(fromComposer)message+=eligible(c.id)?' You can now select this circle for your post.':c.visible?' Add members before selecting this circle for your post.':' Sharing must be enabled before selecting this circle for your post.';
-  flash(message,fromComposer?'compose':'circles');
+  flash(message,returnTo);
 }
 function showPost(id){go('post',()=>{selectedPost=id})}
 function editPost(id){const post=posts.find(p=>p.id===id);if(!post)return;go('compose',()=>{editingPost=id;composer={text:post.text,audience:[...post.audience]}})}
@@ -362,12 +367,13 @@ function render(){
     s+=`<div class="row" style="flex-wrap:wrap">${h2('My circles')}<button class="btn small" onclick="edit(null)">${icon('plus',18)}New circle</button></div><p class="lede">Names and members. Sharing and suggestions are in Privacy.</p><div class="list">`+circles.map(c=>`<button class="rowbtn" onclick="edit(${c.id})">
       <span class="title">${ring(c,24)}${esc(c.name)}</span>
       <span class="meta">${c.members.length?stack(c.members):''}${plural(c.members.length)}${c.visible?'':`<span class="status paused"><span class="dot"></span>Sharing paused</span>`}</span>
+      <span class="member-names">${memberNames(c.members)}</span>
       <span class="go">Edit name &amp; members${icon('chevron',16)}</span>
     </button>`).join('')+`</div>`;
   }
   if(page==='editor'){
     const e=errors.name;
-    s+=back("go('circles')",'Circles')+h2(editing?'Edit circle':'Create circle')+`<div class="card">
+    s+=back("go('circles')",'Circles')+h2(editing?'Edit circle':'Create circle')+`<div class="card editor-card">
       <label class="field" for="circleName">Circle name <span class="req">(required)</span></label>
       <input type="text" id="circleName" maxlength="35" oninput="setField('name',this.value)" value="${esc(form.name)}" placeholder="e.g. Sports Team" ${e?'aria-invalid="true" aria-describedby="name-error"':''}>
       ${e?fieldError('name-error',e):''}
@@ -377,7 +383,7 @@ function render(){
       <div class="picks" id="member-list" tabindex="-1" role="group" aria-labelledby="members-label" ${errors.members?'aria-describedby="members-error"':''}>${people.map((p,i)=>`<label class="pick" data-member-name="${esc(p.toLocaleLowerCase())}"><input type="checkbox" id="m${i}" ${form.members.includes(i)?'checked':''} onchange="toggleMember(${i})">${avatar(i)}<span class="grow">${esc(p)}</span></label>`).join('')}</div>
       <p class="hint" id="member-search-empty" hidden>No people match that search.</p>
       ${errors.members?fieldError('members-error',errors.members):''}
-      <div class="actions"><button class="btn" onclick="saveCircle()">Save circle</button><button class="btn secondary" onclick="go('circles')">Cancel</button></div></div>`;
+      </div><div class="actions editor-actions" role="group" aria-label="Circle actions"><button class="btn" onclick="saveCircle()">Save circle</button><button class="btn secondary" onclick="go('circles')">Cancel</button></div>`;
   }
   if(page==='privacy'){
     s+=h2('Circle privacy settings')+`<p class="lede">Choose what each circle can do. These settings are simulated.</p><div class="list">`+circles.map(c=>`<button class="rowbtn" onclick="settings(${c.id})">
@@ -405,7 +411,7 @@ function render(){
       <textarea id="postText" rows="4" placeholder="What would you like to share?" oninput="clearTextError(this)" ${errors.text?'aria-invalid="true" aria-describedby="text-error"':''}>${esc(composer.text)}</textarea>
       ${errors.text?fieldError('text-error',errors.text):''}
       <h3 id="aud-label">Choose audience circles</h3>
-      <div class="picks" role="group" aria-labelledby="aud-label" ${errors.audience?'aria-describedby="audience-error"':''}>${circles.map(c=>{const off=!eligible(c.id);return `<div class="pick ${off?'disabled':''}"><input type="checkbox" id="${c===firstPick?'audience-first':'a'+c.id}" ${composer.audience.includes(c.id)?'checked':''} ${off?'disabled':''} onchange="toggleAudience(${c.id})">${ring(c,22)}<label class="grow" for="${c===firstPick?'audience-first':'a'+c.id}"><span class="name">${esc(c.name)}</span><span class="sub">${!c.visible?'Sharing paused':!c.members.length?'No members yet':c.members.length+' '+peopleWord(c.members.length)}</span></label>${!c.visible?`<button type="button" class="linkish" onclick="settings(${c.id})" aria-label="Change sharing for ${esc(c.name)}">Change</button>`:''}</div>`}).join('')}</div>
+      <div class="picks" role="group" aria-labelledby="aud-label" ${errors.audience?'aria-describedby="audience-error"':''}>${circles.map(c=>{const off=!eligible(c.id);return `<div class="pick ${off?'disabled':''}"><input type="checkbox" id="${c===firstPick?'audience-first':'a'+c.id}" ${composer.audience.includes(c.id)?'checked':''} ${off?'disabled':''} onchange="toggleAudience(${c.id})">${ring(c,22)}<label class="grow" for="${c===firstPick?'audience-first':'a'+c.id}"><span class="name">${esc(c.name)}</span><span class="sub">${!c.visible?'Sharing paused':!c.members.length?'No members yet':c.members.length+' '+peopleWord(c.members.length)}</span><span class="sub">${memberNames(c.members)}</span></label>${!c.visible?`<button type="button" class="linkish" onclick="settings(${c.id})" aria-label="Change sharing for ${esc(c.name)}">Change</button>`:''}</div>`}).join('')}</div>
       ${errors.audience?fieldError('audience-error',errors.audience):''}
       <div class="note summary" id="summary" aria-live="polite">${summaryHTML()}</div>
       <button class="btn block" onclick="preview()">Preview audience</button></div>`;
