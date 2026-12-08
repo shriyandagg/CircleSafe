@@ -151,6 +151,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{box-shadow:inset 0 0 0 2px 
 .done .chips{justify-content:center;margin:12px 0 4px}
 
 .nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:3;display:flex;width:min(440px,100%);padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(10px);box-shadow:0 -1px 0 var(--line)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.swatch{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px 4px 6px;border-radius:999px;background:var(--s);color:var(--c);font-size:14px;font-weight:600;cursor:pointer;box-shadow:inset 0 0 0 1.5px transparent}.swatch input{position:absolute;opacity:0;width:1px;height:1px}.swatch:has(input:checked){box-shadow:inset 0 0 0 2.5px var(--c)}.swatch:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}.swatch .tick{visibility:hidden}.swatch:has(input:checked) .tick{visibility:visible}.paused-line{display:flex;align-items:flex-start;gap:6px;margin:4px 0 10px;color:var(--warn);font-size:14px;font-weight:600}
 .nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;margin:0 2px;background:none;border:0;border-radius:16px;color:var(--muted);font-size:12px}
 .nav button.active{color:var(--ink);font-weight:600;background:#eef0f7}
 
@@ -182,9 +183,18 @@ input[aria-invalid=true],textarea[aria-invalid=true]{box-shadow:inset 0 0 0 2px 
     <button type="button" class="btn" onclick="confirmDeletePost()">Delete post</button>
   </div>
 </dialog>
+<dialog id="confirm-dialog" class="card confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-description"></p>
+  <div class="actions">
+    <button type="button" id="confirm-cancel" class="btn secondary" onclick="closeConfirm(false)"></button>
+    <button type="button" id="confirm-ok" class="btn" onclick="closeConfirm(true)"></button>
+  </div>
+</dialog>
 <script>
 const people=['Alex Chen','Maya Patel','Jordan Lee','Taylor Kim','Sam Rivera','Morgan Reed','Casey Brown','Riley Shah'];
-const PALETTE=[{c:'#b02c62',s:'#fce8f0'},{c:'#985b00',s:'#fdf0d8'},{c:'#2a64c9',s:'#e4edfc'},{c:'#1e7350',s:'#e0f2e9'},{c:'#6c45bd',s:'#eee8fb'},{c:'#0c6f80',s:'#dcf1f4'}];
+const PALETTE=[{n:'Pink',c:'#b02c62',s:'#fce8f0'},{n:'Amber',c:'#985b00',s:'#fdf0d8'},{n:'Blue',c:'#2a64c9',s:'#e4edfc'},{n:'Green',c:'#1e7350',s:'#e0f2e9'},{n:'Purple',c:'#6c45bd',s:'#eee8fb'},{n:'Teal',c:'#0c6f80',s:'#dcf1f4'},{n:'Red',c:'#b3261e',s:'#fde6e4'},{n:'Slate',c:'#3c4a63',s:'#e6eaf2'}];
+const freeHue=()=>{const used=circles.map(c=>c.hue%PALETTE.length);const k=PALETTE.findIndex((_,i)=>!used.includes(i));return k<0?circles.length%PALETTE.length:k};
 const AVATAR=[{c:'#8f2a55',s:'#fbe4ee'},{c:'#7a4a00',s:'#fbecd2'},{c:'#1f4f9e',s:'#e1eafb'},{c:'#195e42',s:'#dcf0e6'},{c:'#55359a',s:'#ebe4fa'},{c:'#0a5a68',s:'#d8eff3'},{c:'#7d3f12',s:'#f8e6d8'},{c:'#3c4a63',s:'#e6eaf2'}];
 let circles=[{id:1,name:'Close Friends',members:[0,1,2],visible:true,discover:false,hue:0},{id:2,name:'Family',members:[3,4],visible:true,discover:false,hue:1},{id:3,name:'School',members:[2,5,6],visible:true,discover:true,hue:2},{id:4,name:'Work',members:[6,7],visible:false,discover:false,hue:4}];
 let posts=[{id:1,text:'Weekend plans with friends ☀️',audience:[1],date:'Yesterday'},{id:2,text:'School project update 📚',audience:[3],date:'Today'}];
@@ -194,6 +204,10 @@ const unsavedDialog=document.getElementById('unsaved-dialog');
 const deletePostDialog=document.getElementById('delete-post-dialog');
 let editorInitial=null,pendingNavigation=null,returnFocus=null;
 let settingsContext=null;
+const confirmDialog=document.getElementById('confirm-dialog');let confirmAction=null;
+function askConfirm(title,desc,ok,cancel,action){confirmAction=action;document.getElementById('confirm-title').textContent=title;document.getElementById('confirm-description').textContent=desc;document.getElementById('confirm-ok').textContent=ok;document.getElementById('confirm-cancel').textContent=cancel;confirmDialog.showModal();document.getElementById('confirm-cancel').focus()}
+function closeConfirm(ok){const a=confirmAction;confirmAction=null;confirmDialog.close();if(ok&&a)a()}
+confirmDialog.addEventListener('cancel',()=>{confirmAction=null});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const get=id=>circles.find(c=>c.id===id);
 const circleNameTaken=(name,id)=>circles.some(c=>c.id!==id&&c.name.trim().toLocaleLowerCase()===name.trim().toLocaleLowerCase());
@@ -246,7 +260,7 @@ function audienceView(ids,verb){
 // Compare values, not a sticky dirty flag: reverting an edit makes the screen clean.
 function hasUnsavedChanges(){
   if(page==='editor'&&editorInitial){
-    return form.name!==editorInitial.name||form.members.length!==editorInitial.members.length||form.members.some(id=>!editorInitial.members.includes(id));
+    return form.name!==editorInitial.name||form.members.length!==editorInitial.members.length||form.members.some(id=>!editorInitial.members.includes(id))||form.hue!==editorInitial.hue;
   }
   if(page==='settings'){
     const c=get(editing);
@@ -287,7 +301,7 @@ function filterMembers(query){const q=query.trim().toLocaleLowerCase();let visib
 function toggleAudience(id){composer.audience=composer.audience.includes(id)?composer.audience.filter(x=>x!==id):[...composer.audience,id];if(composer.audience.length&&count(composer.audience)){delete errors.audience;document.getElementById('audience-error')?.remove()}const el=document.getElementById('summary');if(el)el.innerHTML=summaryHTML()}
 function summaryHTML(){const n=count(composer.audience);return composer.audience.length?`${stack(membersOf(composer.audience))}<span><b>${n} ${peopleWord(n)}</b> will see this</span>`:`<span>Choose at least one circle to see who will get this post.</span>`}
 function clearTextError(el){composer.text=el.value;if(errors.text&&el.value.trim()){delete errors.text;el.removeAttribute('aria-invalid');document.getElementById('text-error')?.remove()}}
-function edit(id){go('editor',()=>{editing=id;let c=get(id);form=c?{...c,members:[...c.members]}:{id:Date.now(),name:'',members:[],visible:true,discover:false,hue:circles.length};editorInitial={name:form.name,members:[...form.members]}})}
+function edit(id){go('editor',()=>{editing=id;let c=get(id);form=c?{...c,members:[...c.members]}:{id:Date.now(),name:'',members:[],visible:true,discover:false,hue:freeHue()};editorInitial={name:form.name,members:[...form.members],hue:form.hue}})}
 function saveCircle(){
   const name=document.getElementById('circleName').value.trim();
   errors={};
@@ -295,7 +309,23 @@ function saveCircle(){
   else if(circleNameTaken(name,form.id))errors.name='A circle with this name already exists';
   if(!form.members.length)errors.members='Choose at least one member';
   if(Object.keys(errors).length){render();document.getElementById(errors.name?'circleName':'member-list')?.focus();return}
-  form.name=name;let index=circles.findIndex(c=>c.id===form.id);if(index<0)circles.push({...form});else circles[index]={...form};flash('Circle “'+name+'” '+(index<0?'created':'updated')+'. '+plural(form.members.length)+' saved.','circles')
+  form.name=name;let index=circles.findIndex(c=>c.id===form.id);
+  const commit=()=>{index=circles.findIndex(c=>c.id===form.id);if(index<0)circles.push({...form});else circles[index]={...form};flash('Circle “'+name+'” '+(index<0?'created':'updated')+'. '+plural(form.members.length)+' saved.','circles')};
+  if(index>=0){
+    const old=circles[index].members,added=form.members.filter(i=>!old.includes(i)),removed=old.filter(i=>!form.members.includes(i));
+    const shared=posts.filter(p=>p.audience.includes(form.id)).length;
+    if(shared&&(added.length||removed.length)){
+      const parts=[];
+      if(added.length)parts.push(added.map(i=>people[i]).join(', ')+' will be able to see '+(shared===1?'the 1 earlier post':'the '+shared+' earlier posts')+' shared with this circle.');
+      if(removed.length)parts.push(removed.map(i=>people[i]).join(', ')+' will lose access to '+(shared===1?'that post':'those posts')+' unless they are in another circle it was shared with.');
+      askConfirm('Change who can see past posts?',parts.join(' '),'Save changes','Keep editing',commit);return;
+    }
+  }
+  commit();
+}
+function deleteCircle(){
+  const c=get(form.id);if(!c)return;const shared=posts.filter(p=>p.audience.includes(c.id)).length;
+  askConfirm('Delete “'+c.name+'”?','The '+plural(c.members.length)+' stay in your contacts. '+(shared?(shared===1?'1 post':shared+' posts')+' shared only with this circle will no longer be visible to them. ':'')+'This cannot be undone.','Delete circle','Keep circle',()=>{circles=circles.filter(x=>x.id!==c.id);posts=posts.map(p=>({...p,audience:p.audience.filter(id=>id!==c.id)}));form=null;editorInitial=null;editing=null;flash('Circle “'+c.name+'” deleted.','circles')});
 }
 function saveSettings(){
   let c=get(editing);
@@ -341,9 +371,16 @@ function publish(){
     document.getElementById(errors.text?'postText':'audience-first')?.focus();
     return;
   }
-  lastPost={text:composer.text,audience:[...composer.audience],updated:editingPost!==null};if(editingPost!==null){const index=posts.findIndex(p=>p.id===editingPost);if(index>=0)posts[index]={...posts[index],...lastPost,date:'Just now'}}else posts.push({id:Date.now(),...lastPost});editingPost=null;composer={text:'',audience:[]};go('published');
+  lastPost={text:composer.text,audience:[...composer.audience],updated:editingPost!==null};if(editingPost!==null){const index=posts.findIndex(p=>p.id===editingPost);if(index>=0){lastPost.prev={...posts[index],audience:[...posts[index].audience]};lastPost.id=editingPost;posts[index]={...posts[index],text:lastPost.text,audience:lastPost.audience,date:'Just now'}}}else{lastPost.id=Date.now();posts.push({id:lastPost.id,text:lastPost.text,audience:lastPost.audience,date:'Just now'})}editingPost=null;composer={text:'',audience:[]};go('published');
 }
 
+function undoPublish(){
+  if(!lastPost)return;
+  if(lastPost.updated&&lastPost.prev){const i=posts.findIndex(p=>p.id===lastPost.id);if(i>=0)posts[i]=lastPost.prev;notice='Edit undone. Your post is back to how it was.'}
+  else{posts=posts.filter(p=>p.id!==lastPost.id);notice='Post undone. Nobody can see it now.'}
+  lastPost=null;page='feed';errors={};focusHeading=true;render();
+}
+const pausedLine=ids=>{const ps=ids.map(get).filter(c=>c&&!c.visible);return ps.length?`<p class="paused-line">${icon('alert',16)}<span>Sharing paused for ${ps.map(c=>esc(c.name)).join(', ')}. This post stays visible to current members, but you can’t share new posts there.</span></p>`:''};
 function render(){
   const activeId=document.activeElement?.id;
   const activePage=({post:'feed',editor:'circles',settings:'privacy',preview:'compose',published:'compose'})[page]||page;
@@ -354,14 +391,14 @@ function render(){
   if(page==='feed'){
     s+=h2('Home feed')+`<p class="lede">Your posts, and who can see each one.</p>`+posts.slice().reverse().map(p=>{const n=count(p.audience);return `<article class="card">
       <div class="post-head"><div class="who"><span class="avatar me" aria-hidden="true">Me</span><b>My profile</b></div><span class="chips"><span class="sr-only">Audience: </span>${p.audience.map(get).filter(Boolean).map(chip).join('')}</span></div>
-      <p class="post-text">${esc(p.text)}</p><p class="muted">${esc(p.date)}</p>
+      <p class="post-text">${esc(p.text)}</p><p class="muted">${esc(p.date)}</p>${pausedLine(p.audience)}
       <button class="btn secondary audience-control" aria-label="View audience details for ${esc(p.text)}" onclick="showPost(${p.id})"><span>View audience details</span><span class="count">${n} ${peopleWord(n)}${icon('chevron',18)}</span></button>
       <div class="actions"><button class="btn secondary" onclick="editPost(${p.id})">Edit post</button><button class="btn secondary" onclick="requestDeletePost(${p.id})">Delete post</button></div>
     </article>`}).join('')+`<button class="btn block" onclick="openCompose()">${icon('plus',20)}Create a post</button>`;
   }
   if(page==='post'){
     let p=posts.find(x=>x.id===selectedPost);
-    s+=back("go('feed')",'Back to feed')+h2('Post audience')+`<div class="card"><p class="post-text" style="margin-top:0">${esc(p.text)}</p><p class="muted">${esc(p.date)}</p><div class="actions"><button class="btn secondary" onclick="editPost(${p.id})">Edit post</button><button class="btn secondary" onclick="requestDeletePost(${p.id})">Delete post</button></div></div><div class="card"><h3>Visible to</h3>${audienceView(p.audience,'can see this post')}</div>`;
+    s+=back("go('feed')",'Back to feed')+h2('Post audience')+`<div class="card"><p class="post-text" style="margin-top:0">${esc(p.text)}</p><p class="muted">${esc(p.date)}</p><div class="actions"><button class="btn secondary" onclick="editPost(${p.id})">Edit post</button><button class="btn secondary" onclick="requestDeletePost(${p.id})">Delete post</button></div></div><div class="card"><h3>Visible to</h3>${pausedLine(p.audience)}${audienceView(p.audience,'can see this post')}</div>`;
   }
   if(page==='circles'){
     s+=`<div class="row" style="flex-wrap:wrap">${h2('My circles')}<button class="btn small" onclick="edit(null)">${icon('plus',18)}New circle</button></div><p class="lede">Names and members. Sharing and suggestions are in Privacy.</p><div class="list">`+circles.map(c=>`<button class="rowbtn" onclick="edit(${c.id})">
@@ -377,13 +414,14 @@ function render(){
       <label class="field" for="circleName">Circle name <span class="req">(required)</span></label>
       <input type="text" id="circleName" maxlength="35" oninput="setField('name',this.value)" value="${esc(form.name)}" placeholder="e.g. Sports Team" ${e?'aria-invalid="true" aria-describedby="name-error"':''}>
       ${e?fieldError('name-error',e):''}
+      <fieldset style="border:0;padding:0;margin:18px 0 0"><legend class="field">Circle color</legend><div class="swatches">${PALETTE.map((p,k)=>{const taken=circles.find(c=>c.id!==form.id&&c.hue%PALETTE.length===k);return `<label class="swatch" style="--c:${p.c};--s:${p.s}"><input type="radio" name="hue" value="${k}" ${form.hue%PALETTE.length===k?'checked':''} onchange="form.hue=${k}"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="${p.s}" stroke="${p.c}" stroke-width="2.6"/></svg>${p.n}${taken?`<span class="sr-only"> (used by ${esc(taken.name)})</span>`:''}<span class="tick">${icon('check',14)}</span></label>`}).join('')}</div><p class="hint">Pick a color no other circle uses so they are easy to tell apart.</p></fieldset>
       <div class="row" style="margin-top:22px"><h3 id="members-label" style="margin:0">Select members</h3><span class="counter" id="member-count" aria-live="polite">${form.members.length} selected</span></div>
       <p class="hint" style="margin-bottom:8px">Choose who belongs in this circle.</p>
       <label class="field" for="memberSearch">Find a person</label><input type="text" id="memberSearch" oninput="filterMembers(this.value)" placeholder="Search members">
       <div class="picks" id="member-list" tabindex="-1" role="group" aria-labelledby="members-label" ${errors.members?'aria-describedby="members-error"':''}>${people.map((p,i)=>`<label class="pick" data-member-name="${esc(p.toLocaleLowerCase())}"><input type="checkbox" id="m${i}" ${form.members.includes(i)?'checked':''} onchange="toggleMember(${i})">${avatar(i)}<span class="grow">${esc(p)}</span></label>`).join('')}</div>
       <p class="hint" id="member-search-empty" hidden>No people match that search.</p>
       ${errors.members?fieldError('members-error',errors.members):''}
-      </div><div class="actions editor-actions" role="group" aria-label="Circle actions"><button class="btn" onclick="saveCircle()">Save circle</button><button class="btn secondary" onclick="go('circles')">Cancel</button></div>`;
+      </div><div class="actions editor-actions" role="group" aria-label="Circle actions"><button class="btn" onclick="saveCircle()">Save circle</button><button class="btn secondary" onclick="go('circles')">Cancel</button>${editing&&get(editing)?`<button class="btn secondary" style="color:var(--error)" onclick="deleteCircle()">Delete circle</button>`:''}</div>`;
   }
   if(page==='privacy'){
     s+=h2('Circle privacy settings')+`<p class="lede">Choose what each circle can do. These settings are simulated.</p><div class="list">`+circles.map(c=>`<button class="rowbtn" onclick="settings(${c.id})">
@@ -421,7 +459,7 @@ function render(){
   }
   if(page==='published'){
     const a=lastPost?.audience||[],n=count(a);
-    s+=`<div class="card done"><div class="done-mark">${icon('check',28)}</div>${h2(lastPost?.updated?'Post updated':'Post shared')}<p class="muted">${lastPost?.updated?'Your simulated post was updated in the feed.':'Your simulated post was added to the feed.'} It went to ${n} ${peopleWord(n)} in:</p><div class="chips">${a.map(get).filter(Boolean).map(chip).join('')}</div><div class="actions"><button class="btn" onclick="go('feed')">View post in feed</button><button class="btn secondary" onclick="startCompose()">New post</button></div></div>`;
+    s+=`<div class="card done"><div class="done-mark">${icon('check',28)}</div>${h2(lastPost?.updated?'Post updated':'Post shared')}<p class="muted">${lastPost?.updated?'Your simulated post was updated in the feed.':'Your simulated post was added to the feed.'} It went to ${n} ${peopleWord(n)} in:</p><div class="chips">${a.map(get).filter(Boolean).map(chip).join('')}</div><div class="actions"><button class="btn" onclick="go('feed')">View post in feed</button><button class="btn secondary" onclick="undoPublish()">${lastPost?.updated?'Undo edit':'Undo post'}</button><button class="btn secondary" onclick="startCompose()">New post</button></div></div>`;
   }
   app.innerHTML=s;
   if(notice){app.querySelector('h2')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'smooth'})}
