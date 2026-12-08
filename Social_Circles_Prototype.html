@@ -323,6 +323,7 @@ function saveCircle(){
   }
   commit();
 }
+function setHue(k){form.hue=k}
 function deleteCircle(){
   const c=get(form.id);if(!c)return;const shared=posts.filter(p=>p.audience.includes(c.id)).length;
   askConfirm('Delete “'+c.name+'”?','The '+plural(c.members.length)+' stay in your contacts. '+(shared?(shared===1?'1 post':shared+' posts')+' shared only with this circle will no longer be visible to them. ':'')+'This cannot be undone.','Delete circle','Keep circle',()=>{circles=circles.filter(x=>x.id!==c.id);posts=posts.map(p=>({...p,audience:p.audience.filter(id=>id!==c.id)}));form=null;editorInitial=null;editing=null;flash('Circle “'+c.name+'” deleted.','circles')});
@@ -414,7 +415,7 @@ function render(){
       <label class="field" for="circleName">Circle name <span class="req">(required)</span></label>
       <input type="text" id="circleName" maxlength="35" oninput="setField('name',this.value)" value="${esc(form.name)}" placeholder="e.g. Sports Team" ${e?'aria-invalid="true" aria-describedby="name-error"':''}>
       ${e?fieldError('name-error',e):''}
-      <fieldset style="border:0;padding:0;margin:18px 0 0"><legend class="field">Circle color</legend><div class="swatches">${PALETTE.map((p,k)=>{const taken=circles.find(c=>c.id!==form.id&&c.hue%PALETTE.length===k);return `<label class="swatch" style="--c:${p.c};--s:${p.s}"><input type="radio" name="hue" value="${k}" ${form.hue%PALETTE.length===k?'checked':''} onchange="form.hue=${k}"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="${p.s}" stroke="${p.c}" stroke-width="2.6"/></svg>${p.n}${taken?`<span class="sr-only"> (used by ${esc(taken.name)})</span>`:''}<span class="tick">${icon('check',14)}</span></label>`}).join('')}</div><p class="hint">Pick a color no other circle uses so they are easy to tell apart.</p></fieldset>
+      <fieldset style="border:0;padding:0;margin:18px 0 0"><legend class="field">Circle color</legend><div class="swatches">${PALETTE.map((p,k)=>{const taken=circles.find(c=>c.id!==form.id&&c.hue%PALETTE.length===k);return `<label class="swatch" style="--c:${p.c};--s:${p.s}"><input type="radio" name="hue" value="${k}" ${form.hue%PALETTE.length===k?'checked':''} onchange="setHue(${k})"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="${p.s}" stroke="${p.c}" stroke-width="2.6"/></svg>${p.n}${taken?`<span class="sr-only"> (used by ${esc(taken.name)})</span>`:''}<span class="tick">${icon('check',14)}</span></label>`}).join('')}</div><p class="hint">Pick a color no other circle uses so they are easy to tell apart.</p></fieldset>
       <div class="row" style="margin-top:22px"><h3 id="members-label" style="margin:0">Select members</h3><span class="counter" id="member-count" aria-live="polite">${form.members.length} selected</span></div>
       <p class="hint" style="margin-bottom:8px">Choose who belongs in this circle.</p>
       <label class="field" for="memberSearch">Find a person</label><input type="text" id="memberSearch" oninput="filterMembers(this.value)" placeholder="Search members">
